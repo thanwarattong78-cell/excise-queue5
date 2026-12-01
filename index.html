@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; font-family: 'Prompt', sans-serif; }
+    body { margin: 0; background: #f2f5f9; color: #1e293b; padding-bottom: 30px; }
+    .header {
+      background: linear-gradient(135deg, #082f63 0%, #0d4b9c 100%);
+      color: #fff; padding: 20px 18px; border-bottom: 4px solid #eab308;
+    }
+    .header h2 { margin: 0; font-size: 18px; }
+    .header p { margin: 4px 0 0; font-size: 12px; color: #cbd5e1; }
+    .profile-bar {
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(255,255,255,0.12); padding: 8px 12px; border-radius: 10px; margin-top: 12px;
+    }
+    .profile-bar img { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #eab308; object-fit: cover; }
+    .container { padding: 16px; max-width: 480px; margin: auto; }
+    .card {
+      background: #fff; border-radius: 14px; padding: 16px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 14px;
+    }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #0f172a; }
+    input, select {
+      width: 100%; padding: 11px 12px; border: 1.5px solid #cbd5e1;
+      border-radius: 10px; font-size: 14px; margin-bottom: 12px; outline: none;
+    }
+    input:focus, select:focus { border-color: #0d4b9c; }
+    .slot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+    .slot-btn {
+      padding: 10px 8px; border: 1.5px solid #cbd5e1; border-radius: 10px;
+      background: #fff; text-align: center; cursor: pointer; font-size: 13px;
+    }
+    .slot-btn.active { border-color: #0d4b9c; background: #eff6ff; color: #0d4b9c; font-weight: 600; }
+    .slot-btn.full { background: #f1f5f9; color: #94a3b8; border-color: #e2e8f0; cursor: not-allowed; }
+    .slot-badge { display: block; font-size: 11px; margin-top: 2px; color: #16a34a; }
+    .slot-btn.full .slot-badge { color: #dc2626; }
+    .btn-submit {
+      width: 100%; padding: 14px; border: none; border-radius: 12px;
+      background: #0d4b9c; color: #fff; font-size: 16px; font-weight: 600;
+      cursor: pointer; box-shadow: 0 4px 10px rgba(13,75,156,0.3);
+    }
+    .btn-submit:disabled { background: #94a3b8; }
+    .status-box {
+      display: none; margin-top: 12px; padding: 12px; border-radius: 10px;
+      font-size: 13px; line-height: 1.5; background: #fee2e2; color: #991b1b;
+    }
+    .status-box.ok { background: #dcfce7; color: #166534; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h2>จองคิวออนไลน์ล่วงหน้า</h2>
+    <p>สำนักงานสรรพสามิตพื้นที่ฉะเชิงเทรา สาขาเมือง</p>
+    <div class="profile-bar" id="profileBar">
+      <img id="userImg" src="" alt="" style="display:none;">
+      <span id="userName" style="font-size:13px;">กำลังเชื่อมต่อ LINE...</span>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="card">
+      <label>ประเภทงานบริการ</label>
+      <select id="service">
+        <option value="ขออนุญาตขายสุรา">ขออนุญาตขายสุรา</option>
+        <option value="ขออนุญาตขายยาสูบ">ขออนุญาตขายยาสูบ</option>
+        <option value="ขออนุญาตขายไพ่">ขออนุญาตขายไพ่</option>
+        <option value="ขออนุญาตขายสุรา ยาสูบ และไพ่">ขออนุญาตขายสุรา ยาสูบ และไพ่</option>
+        <option value="ติดต่อสอบถาม / งานทะเบียนอื่นๆ">ติดต่อสอบถาม / งานทะเบียนอื่นๆ</option>
+      </select>
+
+      <label>ชื่อ - นามสกุล ผู้ติดต่อ</label>
+      <input type="text" id="fullName" placeholder="กรอกชื่อ-นามสกุลจริง">
+
+      <label>เบอร์โทรศัพท์ติดต่อ</label>
+      <input type="tel" id="phone" placeholder="เช่น 0812345678">
+    </div>
+
+    <div class="card">
+      <label>เลือกวันที่เข้ารับบริการ</label>
+      <input type="date" id="bookDate" onchange="loadSlots()">
+
+      <label>เลือกช่วงเวลา (กดเลือก 1 ช่วงเวลา)</label>
+      <div class="slot-grid" id="slotGrid"></div>
+    </div>
+
+    <button class="btn-submit" id="submitBtn" onclick="handleSubmit()">ยืนยันการจองคิว</button>
+    <div class="status-box" id="statusBox"></div>
+  </div>
+
+  <script>
+    const LIFF_ID = '2012864673-2uxWYifE';
+    const GAS_URL = 'https://script.google.com/macros/s/AKfycbyBgzGUNNnX3bPBihF6Az8_BJ_8bfz6pFf178scRTuzAWQrhgZwg2wjSUgna0jcCW-v/exec';
+    const TIME_SLOTS = ['09:00 - 10:00', '10:00 - 11:00', '11:00 - 12:00', '13:00 - 14:00', '14:00 - 15:00', '15:00 - 16:00'];
+    let lineUserId = '';
+    let selectedSlot = '';
+
+    function showStatus(msg, isOk) {
+      const box = document.getElementById('statusBox');
+      box.style.display = 'block';
+      box.className = 'status-box' + (isOk ? ' ok' : '');
+      box.innerText = msg;
+    }
+
+    function callBackend(action, payloadObj) {
+      if (GAS_URL && GAS_URL.indexOf('https://script.google.com/') === 0 && window.location.hostname.indexOf('googleusercontent.com') === -1) {
+        return fetch(GAS_URL, {
+          method: 'POST',
+          body: JSON.stringify(Object.assign({ action: action }, payloadObj))
+        }).then(function(r) { return r.json(); });
+      }
+      return new Promise(function(resolve, reject) {
+        const runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+        if (action === 'getBookedSlots') runner.getBookedSlots(payloadObj.date);
+        if (action === 'submitBooking') runner.submitBooking(payloadObj.form);
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', function() {
+      const today = new Date().toISOString().split('T')[0];
+      const dateInput = document.getElementById('bookDate');
+      dateInput.min = today;
+      dateInput.value = today;
+      loadSlots();
+      initLiffSafe();
+    });
+
+    function initLiffSafe() {
+      const userNameEl = document.getElementById('userName');
+      const userImgEl = document.getElementById('userImg');
+
+      if (typeof liff === 'undefined') {
+        userNameEl.innerText = 'เปิดโหมดจองทั่วไป';
+        return;
+      }
+
+      liff.init({ liffId: LIFF_ID })
+        .then(function() {
+          if (liff.isLoggedIn()) {
+            return liff.getProfile();
+          }
+          if (liff.isInClient()) {
+            liff.login();
+            return null;
+          }
+          userNameEl.innerText = 'เปิดนอกแอป LINE (กรอกข้อมูลจองได้)';
+          return null;
+        })
+        .then(function(profile) {
+          if (!profile) return;
+          lineUserId = profile.userId || '';
+          userNameEl.innerText = 'สวัสดีคุณ ' + (profile.displayName || 'ผู้ใช้งาน');
+          if (profile.pictureUrl) {
+            userImgEl.src = profile.pictureUrl;
+            userImgEl.style.display = 'block';
+          }
+        })
+        .catch(function(err) {
+          userNameEl.innerText = 'ดึงโปรไฟล์ไม่ได้ (' + (err && err.code ? err.code : (err && err.message ? err.message : 'liff_error')) + ')';
+        });
+    }
+
+    function loadSlots() {
+      const dateVal = document.getElementById('bookDate').value;
+      const grid = document.getElementById('slotGrid');
+      grid.innerHTML = '<div style="font-size:12px;color:#64748b;">กำลังเช็กคิวว่าง...</div>';
+      selectedSlot = '';
+
+      callBackend('getBookedSlots', { date: dateVal })
+        .then(function(res) {
+          grid.innerHTML = '';
+          TIME_SLOTS.forEach(slot => {
+            const used = (res && res.counts && res.counts[slot]) || 0;
+            const maxQ = (res && res.maxQuota) || 3;
+            const left = maxQ - used;
+            const btn = document.createElement('div');
+            btn.className = 'slot-btn' + (left <= 0 ? ' full' : '');
+            btn.innerHTML = `<div>${slot} น.</div><span class="slot-badge">${left > 0 ? 'ว่าง ' + left + ' คิว' : 'เต็มแล้ว'}</span>`;
+            if (left > 0) {
+              btn.onclick = function() {
+                document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                selectedSlot = slot;
+              };
+            }
+            grid.appendChild(btn);
+          });
+        })
+        .catch(function(err) {
+          grid.innerHTML = '<div style="font-size:12px;color:#dc2626;">โหลดรอบเวลาไม่ได้: ' + (err.message || err) + '</div>';
+        });
+    }
+
+    function handleSubmit() {
+      const fullName = document.getElementById('fullName').value.trim();
+      const phone = document.getElementById('phone').value.trim();
+      const service = document.getElementById('service').value;
+      const date = document.getElementById('bookDate').value;
+
+      if (!fullName) { showStatus('กรุณากรอกชื่อ - นามสกุล', false); return; }
+      if (!phone) { showStatus('กรุณากรอกเบอร์โทรศัพท์', false); return; }
+      if (!selectedSlot) { showStatus('กรุณากดเลือกช่วงเวลาที่ต้องการจอง (ให้ขึ้นกรอบสีน้ำเงิน)', false); return; }
+
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      btn.innerText = 'กำลังบันทึกคิว...';
+
+      callBackend('submitBooking', {
+        form: { userId: lineUserId, fullName, phone, service, date, timeSlot: selectedSlot }
+      })
+        .then(function(res) {
+          if (res && res.success) {
+            showStatus('จองคิวสำเร็จ! หมายเลขคิว: ' + res.queueId + ' | สถานะส่ง LINE: ' + (res.lineDebug || '-'), true);
+            btn.innerText = 'จองคิวสำเร็จแล้ว';
+          } else {
+            showStatus((res && res.message) || 'เกิดข้อผิดพลาดในการจอง', false);
+            btn.disabled = false;
+            btn.innerText = 'ยืนยันการจองคิว';
+            loadSlots();
+          }
+        })
+        .catch(function(err) {
+          showStatus('บันทึกไม่สำเร็จ: ' + (err.message || err), false);
+          btn.disabled = false;
+          btn.innerText = 'ยืนยันการจองคิว';
+        });
+    }
+  </script>
+</body>
+</html>
