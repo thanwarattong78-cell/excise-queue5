@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบจัดการคิวเจ้าหน้าที่ - สข.เมืองฉะเชิงเทรา</title>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; font-family: 'Prompt', sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #1e293b; padding-bottom: 40px; }
+    .header {
+      background: linear-gradient(135deg, #082f63 0%, #0d4b9c 100%);
+      color: #fff; padding: 18px; border-bottom: 4px solid #eab308;
+    }
+    .header h2 { margin: 0; font-size: 18px; }
+    .header p { margin: 4px 0 0; font-size: 12px; color: #cbd5e1; }
+    .container { padding: 16px; max-width: 640px; margin: auto; }
+    .card {
+      background: #fff; border-radius: 14px; padding: 16px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 14px;
+    }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    input {
+      width: 100%; padding: 10px 12px; border: 1.5px solid #cbd5e1;
+      border-radius: 10px; font-size: 14px; margin-bottom: 10px; outline: none;
+    }
+    .btn {
+      padding: 10px 14px; border: none; border-radius: 10px;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn-primary { background: #0d4b9c; color: #fff; width: 100%; font-size: 15px; padding: 12px; }
+    .btn-done { background: #16a34a; color: #fff; }
+    .btn-cancel { background: #e2e8f0; color: #475569; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .toolbar { display: flex; gap: 10px; align-items: flex-end; }
+    .toolbar > div { flex: 1; }
+    .q-item {
+      background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 10px;
+      border-left: 5px solid #0d4b9c; box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .q-item.done { border-left-color: #16a34a; opacity: 0.75; }
+    .q-item.cancel { border-left-color: #dc2626; opacity: 0.6; }
+    .q-id { font-size: 17px; font-weight: 700; color: #0d4b9c; }
+    .q-meta { font-size: 13px; color: #334155; margin-top: 2px; line-height: 1.45; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 99px;
+      font-size: 11px; font-weight: 600; margin-left: 6px;
+    }
+    .badge-wait { background: #dbeafe; color: #1e40af; }
+    .badge-done { background: #dcfce7; color: #166534; }
+    .badge-cancel { background: #fee2e2; color: #991b1b; }
+    .actions { display: flex; flex-direction: column; gap: 6px; min-width: 96px; }
+    .summary { font-size: 13px; color: #475569; margin-bottom: 10px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h2>ระบบจัดการคิว (สำหรับเจ้าหน้าที่)</h2>
+    <p>สำนักงานสรรพสามิตพื้นที่ฉะเชิงเทรา สาขาเมือง</p>
+  </div>
+
+  <div class="container">
+    <div class="card" id="loginCard">
+      <label>รหัสผ่านเจ้าหน้าที่ (PIN)</label>
+      <input type="password" id="pinInput" placeholder="กรอกรหัสผ่าน (ค่าเริ่มต้น 1234)">
+      <button class="btn btn-primary" onclick="loginStaff()">เข้าสู่ระบบจัดการคิว</button>
+    </div>
+
+    <div id="mainPanel" style="display:none;">
+      <div class="card">
+        <div class="toolbar">
+          <div>
+            <label>เลือกวันที่ต้องการดูคิว</label>
+            <input type="date" id="filterDate" style="margin-bottom:0;" onchange="loadBookings()">
+          </div>
+          <button class="btn btn-primary" style="width:auto;" onclick="loadBookings()">รีเฟรช</button>
+        </div>
+      </div>
+
+      <div class="summary" id="summaryText"></div>
+      <div id="bookingList"></div>
+    </div>
+  </div>
+
+  <script>
+    const GAS_URL = 'https://script.google.com/macros/s/AKfycbwVMkgAt9wKGO3u3SEgkzqsDHSQVWVQhjD9OWZyVOEwAKM-S5j0c10Zauflj-m8GOkc/exec';
+    let currentPin = '';
+
+    function loginStaff() {
+      const pin = document.getElementById('pinInput').value.trim();
+      if (!pin) return alert('กรุณากรอกรหัสผ่าน');
+      currentPin = pin;
+      const today = new Date().toISOString().split('T')[0];
+      document.getElementById('filterDate').value = today;
+      loadBookings(true);
+    }
+
+    function loadBookings(isLoginAttempt) {
+      const dateVal = document.getElementById('filterDate').value;
+      const listEl = document.getElementById('bookingList');
+      listEl.innerHTML = '<div style="text-align:center;padding:20px;color:#64748b;">กำลังโหลดรายการคิว...</div>';
+
+      const cbName = 'staffCb_' + Date.now();
+      window[cbName] = function(res) {
+        delete window[cbName];
+        if (scriptEl && scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
+
+        if (!res || !res.success) {
+          if (isLoginAttempt) {
+            alert((res && res.message) || 'รหัสผ่านไม่ถูกต้อง');
+          } else {
+            listEl.innerHTML = '<div style="color:#dc2626;">โหลดข้อมูลไม่สำเร็จ</div>';
+          }
+          return;
+        }
+
+        document.getElementById('loginCard').style.display = 'none';
+        document.getElementById('mainPanel').style.display = 'block';
+        renderList(res.bookings || []);
+      };
+
+      const scriptEl = document.createElement('script');
+      scriptEl.src = GAS_URL + '?action=getBookings&date=' + encodeURIComponent(dateVal) + '&pin=' + encodeURIComponent(currentPin) + '&callback=' + cbName;
+      scriptEl.onerror = function() {
+        listEl.innerHTML = '<div style="color:#dc2626;">เชื่อมต่อเซิร์ฟเวอร์ไม่ได้</div>';
+      };
+      document.body.appendChild(scriptEl);
+    }
+
+    function renderList(bookings) {
+      const listEl = document.getElementById('bookingList');
+      const sumEl = document.getElementById('summaryText');
+      const waiting = bookings.filter(b => b.status === 'ยืนยันแล้ว').length;
+      const done = bookings.filter(b => b.status === 'เสร็จสิ้นแล้ว').length;
+      sumEl.innerText = `ทั้งหมด ${bookings.length} คิว | รอบริการ ${waiting} คิว | เสร็จสิ้น ${done} คิว`;
+
+      if (bookings.length === 0) {
+        listEl.innerHTML = '<div class="card" style="text-align:center;color:#64748b;">ไม่มีรายการจองคิวในวันที่เลือก</div>';
+        return;
+      }
+
+      listEl.innerHTML = '';
+      bookings.forEach(b => {
+        const isDone = b.status === 'เสร็จสิ้นแล้ว';
+        const isCancel = b.status === 'ยกเลิก';
+        const item = document.createElement('div');
+        item.className = 'q-item' + (isDone ? ' done' : (isCancel ? ' cancel' : ''));
+
+        const badgeClass = isDone ? 'badge-done' : (isCancel ? 'badge-cancel' : 'badge-wait');
+        item.innerHTML = `
+          <div>
+            <div>
+              <span class="q-id">${b.queueId}</span>
+              <span class="badge ${badgeClass}">${b.status}</span>
+            </div>
+            <div class="q-meta">
+              <strong>เวลา ${b.timeSlot} น.</strong><br>
+              ผู้จอง: ${b.fullName} (${b.phone})<br>
+              บริการ: ${b.service}
+            </div>
+          </div>
+          <div class="actions">
+            ${(!isDone && !isCancel) ? `
+              <button class="btn btn-done" onclick="changeStatus('${b.queueId}', 'เสร็จสิ้นแล้ว', this)">เสร็จสิ้น</button>
+              <button class="btn btn-cancel" onclick="changeStatus('${b.queueId}', 'ยกเลิก', this)">ยกเลิกคิว</button>
+            ` : ''}
+          </div>
+        `;
+        listEl.appendChild(item);
+      });
+    }
+
+    function changeStatus(queueId, newStatus, btnEl) {
+      if (!confirm(`ยืนยันเปลี่ยนสถานะคิว ${queueId} เป็น "${newStatus}" ?`)) return;
+      btnEl.disabled = true;
+      btnEl.innerText = 'กำลังบันทึก...';
+
+      fetch(GAS_URL, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'updateStatus',
+          queueId: queueId,
+          status: newStatus,
+          pin: currentPin
+        })
+      })
+      .then(r => r.json())
+      .then(res => {
+        if (res && res.success) {
+          loadBookings();
+        } else {
+          alert((res && res.message) || 'อัปเดตไม่สำเร็จ');
+          btnEl.disabled = false;
+        }
+      })
+      .catch(err => {
+        alert('เกิดข้อผิดพลาด: ' + err.message);
+        btnEl.disabled = false;
+      });
+    }
+  </script>
+</body>
+</html>
