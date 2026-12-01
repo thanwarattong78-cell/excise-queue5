@@ -106,20 +106,6 @@
       box.innerText = msg;
     }
 
-    function callBackend(action, payloadObj) {
-      if (GAS_URL && GAS_URL.indexOf('https://script.google.com/') === 0 && window.location.hostname.indexOf('googleusercontent.com') === -1) {
-        return fetch(GAS_URL, {
-          method: 'POST',
-          body: JSON.stringify(Object.assign({ action: action }, payloadObj))
-        }).then(function(r) { return r.json(); });
-      }
-      return new Promise(function(resolve, reject) {
-        const runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
-        if (action === 'getBookedSlots') runner.getBookedSlots(payloadObj.date);
-        if (action === 'submitBooking') runner.submitBooking(payloadObj.form);
-      });
-    }
-
     window.addEventListener('DOMContentLoaded', function() {
       const today = new Date().toISOString().split('T')[0];
       const dateInput = document.getElementById('bookDate');
@@ -164,35 +150,46 @@
         });
     }
 
+    function renderSlots(res) {
+      const grid = document.getElementById('slotGrid');
+      grid.innerHTML = '';
+      TIME_SLOTS.forEach(slot => {
+        const used = (res && res.counts && res.counts[slot]) || 0;
+        const maxQ = (res && res.maxQuota) || 3;
+        const left = maxQ - used;
+        const btn = document.createElement('div');
+        btn.className = 'slot-btn' + (left <= 0 ? ' full' : '');
+        btn.innerHTML = `<div>${slot} น.</div><span class="slot-badge">${left > 0 ? 'ว่าง ' + left + ' คิว' : 'เต็มแล้ว'}</span>`;
+        if (left > 0) {
+          btn.onclick = function() {
+            document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            selectedSlot = slot;
+          };
+        }
+        grid.appendChild(btn);
+      });
+    }
+
     function loadSlots() {
       const dateVal = document.getElementById('bookDate').value;
       const grid = document.getElementById('slotGrid');
       grid.innerHTML = '<div style="font-size:12px;color:#64748b;">กำลังเช็กคิวว่าง...</div>';
       selectedSlot = '';
 
-      callBackend('getBookedSlots', { date: dateVal })
-        .then(function(res) {
-          grid.innerHTML = '';
-          TIME_SLOTS.forEach(slot => {
-            const used = (res && res.counts && res.counts[slot]) || 0;
-            const maxQ = (res && res.maxQuota) || 3;
-            const left = maxQ - used;
-            const btn = document.createElement('div');
-            btn.className = 'slot-btn' + (left <= 0 ? ' full' : '');
-            btn.innerHTML = `<div>${slot} น.</div><span class="slot-badge">${left > 0 ? 'ว่าง ' + left + ' คิว' : 'เต็มแล้ว'}</span>`;
-            if (left > 0) {
-              btn.onclick = function() {
-                document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                selectedSlot = slot;
-              };
-            }
-            grid.appendChild(btn);
-          });
-        })
-        .catch(function(err) {
-          grid.innerHTML = '<div style="font-size:12px;color:#dc2626;">โหลดรอบเวลาไม่ได้: ' + (err.message || err) + '</div>';
-        });
+      const cbName = 'gasSlotsCb_' + Date.now();
+      window[cbName] = function(res) {
+        renderSlots(res);
+        delete window[cbName];
+        if (scriptEl && scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
+      };
+
+      const scriptEl = document.createElement('script');
+      scriptEl.src = GAS_URL + '?date=' + encodeURIComponent(dateVal) + '&callback=' + cbName;
+      scriptEl.onerror = function() {
+        grid.innerHTML = '<div style="font-size:12px;color:#dc2626;">โหลดรอบเวลาไม่ได้ (ตรวจสิทธิ์ Anyone ใน Apps Script)</div>';
+      };
+      document.body.appendChild(scriptEl);
     }
 
     function handleSubmit() {
@@ -209,25 +206,30 @@
       btn.disabled = true;
       btn.innerText = 'กำลังบันทึกคิว...';
 
-      callBackend('submitBooking', {
-        form: { userId: lineUserId, fullName, phone, service, date, timeSlot: selectedSlot }
-      })
-        .then(function(res) {
-          if (res && res.success) {
-            showStatus('จองคิวสำเร็จ! หมายเลขคิว: ' + res.queueId + ' | สถานะส่ง LINE: ' + (res.lineDebug || '-'), true);
-            btn.innerText = 'จองคิวสำเร็จแล้ว';
-          } else {
-            showStatus((res && res.message) || 'เกิดข้อผิดพลาดในการจอง', false);
-            btn.disabled = false;
-            btn.innerText = 'ยืนยันการจองคิว';
-            loadSlots();
-          }
+      fetch(GAS_URL, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'submitBooking',
+          form: { userId: lineUserId, fullName, phone, service, date, timeSlot: selectedSlot }
         })
-        .catch(function(err) {
-          showStatus('บันทึกไม่สำเร็จ: ' + (err.message || err), false);
+      })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (res && res.success) {
+          showStatus('จองคิวสำเร็จ! หมายเลขคิว: ' + res.queueId + ' | สถานะส่ง LINE: ' + (res.lineDebug || '-'), true);
+          btn.innerText = 'จองคิวสำเร็จแล้ว';
+        } else {
+          showStatus((res && res.message) || 'เกิดข้อผิดพลาดในการจอง', false);
           btn.disabled = false;
           btn.innerText = 'ยืนยันการจองคิว';
-        });
+          loadSlots();
+        }
+      })
+      .catch(function(err) {
+        showStatus('บันทึกไม่สำเร็จ: ' + (err.message || err), false);
+        btn.disabled = false;
+        btn.innerText = 'ยืนยันการจองคิว';
+      });
     }
   </script>
 </body>
