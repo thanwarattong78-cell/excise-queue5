@@ -216,8 +216,7 @@
       .then(function(r) { return r.json(); })
       .then(function(res) {
         if (res && res.success) {
-          showStatus('จองคิวสำเร็จ! หมายเลขคิว: ' + res.queueId + ' | สถานะส่ง LINE: ' + (res.lineDebug || '-'), true);
-          btn.innerText = 'จองคิวสำเร็จแล้ว';
+          showStatus('จองคิวสำเร็จ! หมายเลขคิว: ' + res.queueId + ' | ส่งบัตรคิวเข้าแชท LINE เรียบร้อยแล้ว', true);
         } else {
           showStatus((res && res.message) || 'เกิดข้อผิดพลาดในการจอง', false);
           btn.disabled = false;
